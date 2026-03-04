@@ -13,10 +13,15 @@ export function useObjectDetection() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    cocoSsd.load({ base: 'lite_mobilenet_v2' }).then((model) => {
-      modelRef.current = model
-      setLoading(false)
-    })
+    console.log('[object-detection] Loading COCO-SSD ...')
+    cocoSsd
+      .load({ base: 'lite_mobilenet_v2' })
+      .then((model) => {
+        modelRef.current = model
+        setLoading(false)
+        console.log('[object-detection] COCO-SSD loaded')
+      })
+      .catch((e) => console.error('[object-detection] Load failed:', e))
   }, [])
 
   const detect = useCallback(

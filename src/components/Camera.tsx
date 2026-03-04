@@ -1,12 +1,12 @@
 import { useEffect, useRef } from 'react'
 import { Detection } from '../hooks/useObjectDetection'
-import { GazeResult } from '../hooks/useGazeDetection'
+import { FaceWithGaze } from '../hooks/useGazeDetection'
 import { RecognitionResult } from '../hooks/useFaceRecognition'
 
 interface CameraProps {
   onFrame: (video: HTMLVideoElement) => Promise<void>
   detections: Detection[]
-  gazeResults: GazeResult[]
+  faceResults: FaceWithGaze[]
   recognitions: RecognitionResult[]
   interval?: number
 }
@@ -14,7 +14,7 @@ interface CameraProps {
 export function Camera({
   onFrame,
   detections,
-  gazeResults,
+  faceResults,
   recognitions,
   interval = 500,
 }: CameraProps) {
@@ -70,12 +70,23 @@ export function Camera({
 
     ctx.clearRect(0, 0, canvas.width, canvas.height)
 
-    detections.forEach((det, i) => {
+    // COCO-SSD の人物検出ボックス
+    detections.forEach((det) => {
       const [x, y, w, h] = det.bbox
-      const gazeResult = gazeResults[i]
-      const isLooking = gazeResult?.isLookingAtCamera
 
-      // 認識結果からマッチする顔を探す（バウンディングボックスが重なるもの）
+      // face-api の顔検出結果とマッチング
+      const faceMatch = faceResults.find((f) => {
+        const fb = f.detection.box
+        return (
+          fb.x >= x - 50 &&
+          fb.x <= x + w + 50 &&
+          fb.y >= y - 50 &&
+          fb.y <= y + h + 50
+        )
+      })
+      const isLooking = faceMatch?.gaze.isLookingAtCamera
+
+      // 認識結果とマッチング
       const recognition = recognitions.find((r) => {
         const rx = r.box.x
         const ry = r.box.y
@@ -112,13 +123,14 @@ export function Camera({
       ctx.fillText(label, x + 4, y - 5)
 
       // デバッグ情報
-      if (gazeResult?.debug) {
-        const d = gazeResult.debug
-        const conf = Math.round(gazeResult.confidence * 100)
+      if (faceMatch?.gaze.debug) {
+        const g = faceMatch.gaze
+        const d = g.debug!
+        const conf = Math.round(g.confidence * 100)
         const debugLines = [
-          `gaze: ${conf}% ${gazeResult.isLookingAtCamera ? 'LOOKING' : ''}`,
+          `gaze: ${conf}% ${g.isLookingAtCamera ? 'LOOKING' : ''}`,
           `yaw:${d.headYaw.toFixed(2)} pitch:${d.headPitch.toFixed(2)}`,
-          `iris: ${d.hasIris ? 'yes' : 'no'} dx:${d.irisDeviationX.toFixed(2)} dy:${d.irisDeviationY.toFixed(2)}`,
+          `eye dx:${d.irisDeviationX.toFixed(2)} dy:${d.irisDeviationY.toFixed(2)}`,
         ]
         ctx.font = '11px monospace'
         ctx.fillStyle = 'rgba(0,0,0,0.6)'
@@ -129,7 +141,7 @@ export function Camera({
         })
       }
     })
-  }, [detections, gazeResults, recognitions])
+  }, [detections, faceResults, recognitions])
 
   return (
     <div className="camera-container">

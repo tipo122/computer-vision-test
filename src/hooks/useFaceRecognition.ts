@@ -21,10 +21,18 @@ export function useFaceRecognition() {
 
   useEffect(() => {
     async function loadModels() {
-      await faceapi.nets.tinyFaceDetector.loadFromUri('/models')
-      await faceapi.nets.faceLandmark68Net.loadFromUri('/models')
-      await faceapi.nets.faceRecognitionNet.loadFromUri('/models')
-      setLoading(false)
+      try {
+        console.log('[face-recognition] Loading models from /models ...')
+        await faceapi.nets.tinyFaceDetector.loadFromUri('/models')
+        console.log('[face-recognition] tinyFaceDetector loaded')
+        await faceapi.nets.faceLandmark68Net.loadFromUri('/models')
+        console.log('[face-recognition] faceLandmark68Net loaded')
+        await faceapi.nets.faceRecognitionNet.loadFromUri('/models')
+        console.log('[face-recognition] faceRecognitionNet loaded')
+        setLoading(false)
+      } catch (e) {
+        console.error('[face-recognition] Model load failed:', e)
+      }
     }
     loadModels()
   }, [])
@@ -51,8 +59,12 @@ export function useFaceRecognition() {
       video: HTMLVideoElement,
       name: string,
     ): Promise<boolean> => {
+      const options = new faceapi.TinyFaceDetectorOptions({
+        inputSize: 320,
+        scoreThreshold: 0.3,
+      })
       const detection = await faceapi
-        .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
+        .detectSingleFace(video, options)
         .withFaceLandmarks()
         .withFaceDescriptor()
 
@@ -88,13 +100,21 @@ export function useFaceRecognition() {
     async (video: HTMLVideoElement): Promise<RecognitionResult[]> => {
       if (!matcherRef.current) return []
 
+      const options = new faceapi.TinyFaceDetectorOptions({
+        inputSize: 320,
+        scoreThreshold: 0.3,
+      })
+
       const detections = await faceapi
-        .detectAllFaces(video, new faceapi.TinyFaceDetectorOptions())
+        .detectAllFaces(video, options)
         .withFaceLandmarks()
         .withFaceDescriptors()
 
+      console.log(`[face-recognition] detectAllFaces: ${detections.length} faces found`)
+
       return detections.map((d) => {
         const match = matcherRef.current!.findBestMatch(d.descriptor)
+        console.log(`[face-recognition] match: ${match.label} (distance: ${match.distance.toFixed(3)})`)
         return {
           name: match.label === 'unknown' ? '不明' : match.label,
           distance: match.distance,
