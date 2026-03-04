@@ -110,6 +110,24 @@ export function Camera({
       ctx.fillRect(x, y - 20, textWidth + 8, 20)
       ctx.fillStyle = '#000'
       ctx.fillText(label, x + 4, y - 5)
+
+      // デバッグ情報
+      if (gazeResult?.debug) {
+        const d = gazeResult.debug
+        const conf = Math.round(gazeResult.confidence * 100)
+        const debugLines = [
+          `gaze: ${conf}% ${gazeResult.isLookingAtCamera ? 'LOOKING' : ''}`,
+          `yaw:${d.headYaw.toFixed(2)} pitch:${d.headPitch.toFixed(2)}`,
+          `iris: ${d.hasIris ? 'yes' : 'no'} dx:${d.irisDeviationX.toFixed(2)} dy:${d.irisDeviationY.toFixed(2)}`,
+        ]
+        ctx.font = '11px monospace'
+        ctx.fillStyle = 'rgba(0,0,0,0.6)'
+        ctx.fillRect(x, y + h + 2, 240, debugLines.length * 14 + 4)
+        ctx.fillStyle = '#0f0'
+        debugLines.forEach((line, li) => {
+          ctx.fillText(line, x + 4, y + h + 14 + li * 14)
+        })
+      }
     })
   }, [detections, gazeResults, recognitions])
 

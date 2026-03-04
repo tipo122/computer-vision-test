@@ -139,6 +139,44 @@ function App() {
             registeredFaces={registeredFaces}
             disabled={loading}
           />
+          <div className="gaze-debug-panel">
+            <h3>視線デバッグ</h3>
+            {gazeResults.length === 0 ? (
+              <p className="debug-empty">顔未検出</p>
+            ) : (
+              gazeResults.map((g, i) => (
+                <div key={i} className="gaze-debug-entry">
+                  <div className="debug-label">
+                    顔 {i + 1}:{' '}
+                    <span className={g.isLookingAtCamera ? 'looking' : 'not-looking'}>
+                      {g.isLookingAtCamera ? 'こちらを見ている' : '見ていない'}
+                    </span>
+                  </div>
+                  <div className="debug-confidence">
+                    信頼度: {Math.round(g.confidence * 100)}%
+                    <div className="confidence-bar">
+                      <div
+                        className="confidence-fill"
+                        style={{
+                          width: `${g.confidence * 100}%`,
+                          background: g.isLookingAtCamera ? '#ff4444' : '#44ff44',
+                        }}
+                      />
+                    </div>
+                  </div>
+                  {g.debug && (
+                    <div className="debug-details">
+                      <div>虹彩: {g.debug.hasIris ? 'あり' : 'なし'}</div>
+                      <div>頭 yaw: {g.debug.headYaw.toFixed(3)}</div>
+                      <div>頭 pitch: {g.debug.headPitch.toFixed(3)}</div>
+                      <div>虹彩 dX: {g.debug.irisDeviationX.toFixed(3)}</div>
+                      <div>虹彩 dY: {g.debug.irisDeviationY.toFixed(3)}</div>
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
           <DetectionLog entries={logEntries} />
         </div>
       </div>
