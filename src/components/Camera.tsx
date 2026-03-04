@@ -1,0 +1,135 @@
+import { useEffect, useRef } from 'react'
+import { Detection } from '../hooks/useObjectDetection'
+import { GazeResult } from '../hooks/useGazeDetection'
+import { RecognitionResult } from '../hooks/useFaceRecognition'
+
+interface CameraProps {
+  onFrame: (video: HTMLVideoElement) => Promise<void>
+  detections: Detection[]
+  gazeResults: GazeResult[]
+  recognitions: RecognitionResult[]
+  interval?: number
+}
+
+export function Camera({
+  onFrame,
+  detections,
+  gazeResults,
+  recognitions,
+  interval = 500,
+}: CameraProps) {
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const animFrameRef = useRef<number>(0)
+  const lastDetectTime = useRef<number>(0)
+
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video) return
+
+    navigator.mediaDevices
+      .getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' } })
+      .then((stream) => {
+        video.srcObject = stream
+      })
+
+    return () => {
+      const stream = video.srcObject as MediaStream | null
+      stream?.getTracks().forEach((t) => t.stop())
+    }
+  }, [])
+
+  const onFrameRef = useRef(onFrame)
+  useEffect(() => {
+    onFrameRef.current = onFrame
+  }, [onFrame])
+
+  useEffect(() => {
+    function loop() {
+      const now = performance.now()
+      if (now - lastDetectTime.current >= interval && videoRef.current) {
+        lastDetectTime.current = now
+        onFrameRef.current(videoRef.current)
+      }
+      animFrameRef.current = requestAnimationFrame(loop)
+    }
+    animFrameRef.current = requestAnimationFrame(loop)
+    return () => cancelAnimationFrame(animFrameRef.current)
+  }, [interval])
+
+  // バウンディングボックスの描画
+  useEffect(() => {
+    const canvas = canvasRef.current
+    const video = videoRef.current
+    if (!canvas || !video) return
+
+    canvas.width = video.videoWidth || 640
+    canvas.height = video.videoHeight || 480
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+
+    detections.forEach((det, i) => {
+      const [x, y, w, h] = det.bbox
+      const gazeResult = gazeResults[i]
+      const isLooking = gazeResult?.isLookingAtCamera
+
+      // 認識結果からマッチする顔を探す（バウンディングボックスが重なるもの）
+      const recognition = recognitions.find((r) => {
+        const rx = r.box.x
+        const ry = r.box.y
+        return (
+          rx >= x - 50 && rx <= x + w + 50 && ry >= y - 50 && ry <= y + h + 50
+        )
+      })
+      const personName = recognition?.name
+
+      const color =
+        personName && personName !== '不明'
+          ? '#4488ff'
+          : isLooking
+            ? '#ff4444'
+            : '#44ff44'
+
+      ctx.strokeStyle = color
+      ctx.lineWidth = 3
+      ctx.strokeRect(x, y, w, h)
+
+      let label = `人物 (${Math.round(det.score * 100)}%)`
+      if (personName && personName !== '不明') {
+        label = `${personName} (${Math.round(det.score * 100)}%)`
+      }
+      if (isLooking) {
+        label += ' - こちらを見ている'
+      }
+
+      ctx.fillStyle = color
+      ctx.font = '14px sans-serif'
+      const textWidth = ctx.measureText(label).width
+      ctx.fillRect(x, y - 20, textWidth + 8, 20)
+      ctx.fillStyle = '#000'
+      ctx.fillText(label, x + 4, y - 5)
+    })
+  }, [detections, gazeResults, recognitions])
+
+  return (
+    <div className="camera-container">
+      <video
+        ref={videoRef}
+        autoPlay
+        playsInline
+        muted
+        onLoadedData={() => {
+          const canvas = canvasRef.current
+          const video = videoRef.current
+          if (canvas && video) {
+            canvas.width = video.videoWidth
+            canvas.height = video.videoHeight
+          }
+        }}
+      />
+      <canvas ref={canvasRef} className="camera-overlay" />
+    </div>
+  )
+}

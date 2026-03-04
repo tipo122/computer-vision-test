@@ -1,0 +1,233 @@
+:root {
+  font-family: Inter, Avenir, Helvetica, Arial, sans-serif;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 400;
+  color: #f6f6f6;
+  background-color: #1a1a2e;
+}
+
+.app {
+  margin: 0;
+  padding: 16px;
+  min-height: 100vh;
+  box-sizing: border-box;
+}
+
+h1 {
+  margin: 0 0 16px;
+  font-size: 1.4em;
+}
+
+.loading {
+  color: #ffd700;
+  font-size: 0.9em;
+}
+
+.app-layout {
+  display: flex;
+  gap: 16px;
+  height: calc(100vh - 120px);
+}
+
+/* カメラ */
+.camera-container {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  background: #000;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.camera-container video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.camera-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* サイドパネル */
+.side-panel {
+  width: 280px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* 顔登録 */
+.face-registration {
+  background: #16213e;
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.face-registration h3 {
+  margin: 0 0 8px;
+  font-size: 0.95em;
+  color: #e0e0e0;
+}
+
+.register-form {
+  display: flex;
+  gap: 6px;
+}
+
+.register-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 4px;
+  border: 1px solid #333;
+  background: #0f0f0f;
+  color: #f6f6f6;
+  font-size: 0.85em;
+}
+
+.register-form button {
+  padding: 6px 12px;
+  border-radius: 4px;
+  border: none;
+  background: #4488ff;
+  color: #fff;
+  font-size: 0.85em;
+  cursor: pointer;
+}
+
+.register-form button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.register-status {
+  font-size: 0.8em;
+  color: #ffd700;
+  margin: 6px 0 0;
+}
+
+.registered-list {
+  margin-top: 8px;
+}
+
+.registered-list h4 {
+  margin: 0 0 4px;
+  font-size: 0.8em;
+  color: #aaa;
+}
+
+.registered-list ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.registered-list li {
+  font-size: 0.8em;
+  color: #4488ff;
+  padding: 2px 0;
+}
+
+/* 検出ログ */
+.detection-log {
+  flex: 1;
+  min-height: 0;
+  background: #16213e;
+  border-radius: 8px;
+  padding: 12px;
+  overflow-y: auto;
+}
+
+.detection-log h2 {
+  margin: 0 0 12px;
+  font-size: 1em;
+  color: #e0e0e0;
+}
+
+.log-empty {
+  color: #888;
+  font-size: 0.85em;
+}
+
+.log-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.log-entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  margin-bottom: 4px;
+  border-radius: 4px;
+  font-size: 0.8em;
+  animation: fadeIn 0.3s ease;
+}
+
+.log-person {
+  background: rgba(68, 255, 68, 0.1);
+  border-left: 3px solid #44ff44;
+}
+
+.log-gaze {
+  background: rgba(255, 68, 68, 0.1);
+  border-left: 3px solid #ff4444;
+}
+
+.log-time {
+  color: #888;
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+
+.log-icon {
+  font-size: 1.1em;
+}
+
+.log-message {
+  color: #e0e0e0;
+}
+
+/* ステータスバー */
+.status-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 0.85em;
+  color: #aaa;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #666;
+}
+
+.status-dot.active {
+  background: #44ff44;
+  box-shadow: 0 0 6px #44ff44;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
