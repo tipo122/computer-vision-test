@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# MediaPipe WASM and model files (large binaries)
+public/wasm/
+public/models/face_landmarker.task

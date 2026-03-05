@@ -1,5 +1,5 @@
-import { useCallback } from 'react'
-import * as faceapi from '@vladmandic/face-api'
+import { useEffect, useRef, useState, useCallback } from 'react'
+import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision'
 
 export interface GazeResult {
   isLookingAtCamera: boolean
@@ -13,119 +13,122 @@ export interface GazeResult {
   }
 }
 
-// face-api.js 68-point landmark indices
-// 左目: 36-41, 右目: 42-47
-// 鼻先: 30, 鼻根: 27
-// 顔輪郭: 0(右端) - 16(左端), 8(顎先)
+export interface FaceWithGaze {
+  box: { x: number; y: number; width: number; height: number }
+  gaze: GazeResult
+}
 
-function estimateGazeFromLandmarks(landmarks: faceapi.FaceLandmarks68): GazeResult {
-  const pts = landmarks.positions
+// MediaPipe Face Mesh landmark indices (478 points + 10 iris)
+const LEFT_IRIS_CENTER = 468
+const RIGHT_IRIS_CENTER = 473
+
+const LEFT_EYE_OUTER = 33
+const LEFT_EYE_INNER = 133
+const LEFT_EYE_TOP = 159
+const LEFT_EYE_BOTTOM = 145
+const RIGHT_EYE_OUTER = 263
+const RIGHT_EYE_INNER = 362
+const RIGHT_EYE_TOP = 386
+const RIGHT_EYE_BOTTOM = 374
+
+const NOSE_TIP = 1
+const FOREHEAD = 10
+const CHIN = 152
+const LEFT_CHEEK = 234
+const RIGHT_CHEEK = 454
+
+interface Pt {
+  x: number
+  y: number
+  z: number
+}
+
+function estimateGaze(keypoints: Pt[]): GazeResult {
+  const hasIris = keypoints.length >= 478
 
   // --- 頭の向き推定 ---
-  const noseTip = pts[30]
-  const leftFace = pts[0] // 顔の右端（画像上は左）
-  const rightFace = pts[16] // 顔の左端（画像上は右）
-  const chin = pts[8]
-  const noseBridge = pts[27] // 鼻根
+  const noseTip = keypoints[NOSE_TIP]
+  const leftCheek = keypoints[LEFT_CHEEK]
+  const rightCheek = keypoints[RIGHT_CHEEK]
+  const forehead = keypoints[FOREHEAD]
+  const chin = keypoints[CHIN]
 
-  const faceCenterX = (leftFace.x + rightFace.x) / 2
-  const faceWidth = Math.abs(rightFace.x - leftFace.x)
+  const faceCenterX = (leftCheek.x + rightCheek.x) / 2
+  const faceWidth = Math.abs(rightCheek.x - leftCheek.x)
   const headYaw = faceWidth > 0 ? (noseTip.x - faceCenterX) / faceWidth : 0
 
-  const faceHeight = Math.abs(chin.y - noseBridge.y)
-  const faceCenterY = (noseBridge.y + chin.y) / 2
+  const faceCenterY = (forehead.y + chin.y) / 2
+  const faceHeight = Math.abs(chin.y - forehead.y)
   const headPitch = faceHeight > 0 ? (noseTip.y - faceCenterY) / faceHeight : 0
 
   const headYawAbs = Math.abs(headYaw)
   const headPitchAbs = Math.abs(headPitch)
 
-  if (headYawAbs > 0.2 || headPitchAbs > 0.25) {
+  if (headYawAbs > 0.15 || headPitchAbs > 0.15) {
     return {
       isLookingAtCamera: false,
-      confidence: Math.max(0, 1 - Math.max(headYawAbs, headPitchAbs) / 0.4),
+      confidence: Math.max(0, 1 - Math.max(headYawAbs, headPitchAbs) / 0.3),
       debug: {
         irisDeviationX: 0,
         irisDeviationY: 0,
         headYaw,
         headPitch,
-        hasIris: false,
+        hasIris,
       },
     }
   }
 
-  // --- 目の開き具合と瞳の位置推定 ---
-  // 左目 (landmarks 36-41)
-  const leftEyeOuter = pts[36]
-  const leftEyeInner = pts[39]
-  const leftEyeTop = pts[37].y < pts[38].y ? pts[37] : pts[38]
-  const leftEyeBottom = pts[40].y > pts[41].y ? pts[40] : pts[41]
+  // --- 虹彩ベースの視線推定 ---
+  let irisDeviationX = 0
+  let irisDeviationY = 0
 
-  // 右目 (landmarks 42-47)
-  const rightEyeOuter = pts[45]
-  const rightEyeInner = pts[42]
-  const rightEyeTop = pts[43].y < pts[44].y ? pts[43] : pts[44]
-  const rightEyeBottom = pts[46].y > pts[47].y ? pts[46] : pts[47]
+  if (hasIris) {
+    const leftIris = keypoints[LEFT_IRIS_CENTER]
+    const leftOuter = keypoints[LEFT_EYE_OUTER]
+    const leftInner = keypoints[LEFT_EYE_INNER]
+    const leftTop = keypoints[LEFT_EYE_TOP]
+    const leftBottom = keypoints[LEFT_EYE_BOTTOM]
 
-  // 目の中心（瞳の近似位置）
-  const leftEyeCenterX = (leftEyeOuter.x + leftEyeInner.x) / 2
-  const leftEyeCenterY = (leftEyeTop.y + leftEyeBottom.y) / 2
-  const leftEyeW = Math.abs(leftEyeInner.x - leftEyeOuter.x)
-  const leftEyeH = Math.abs(leftEyeBottom.y - leftEyeTop.y)
+    const leftEyeW = Math.abs(leftInner.x - leftOuter.x)
+    const leftEyeH = Math.abs(leftBottom.y - leftTop.y)
+    const leftEyeCenterX = (leftOuter.x + leftInner.x) / 2
+    const leftEyeCenterY = (leftTop.y + leftBottom.y) / 2
+    const leftDeviationX =
+      leftEyeW > 0 ? (leftIris.x - leftEyeCenterX) / leftEyeW : 0
+    const leftDeviationY =
+      leftEyeH > 0 ? (leftIris.y - leftEyeCenterY) / leftEyeH : 0
 
-  const rightEyeCenterX = (rightEyeOuter.x + rightEyeInner.x) / 2
-  const rightEyeCenterY = (rightEyeTop.y + rightEyeBottom.y) / 2
-  const rightEyeW = Math.abs(rightEyeInner.x - rightEyeOuter.x)
-  const rightEyeH = Math.abs(rightEyeBottom.y - rightEyeTop.y)
+    const rightIris = keypoints[RIGHT_IRIS_CENTER]
+    const rightOuter = keypoints[RIGHT_EYE_OUTER]
+    const rightInner = keypoints[RIGHT_EYE_INNER]
+    const rightTop = keypoints[RIGHT_EYE_TOP]
+    const rightBottom = keypoints[RIGHT_EYE_BOTTOM]
 
-  // 目のアスペクト比 (EAR) — 目が開いているか
-  const leftEAR = leftEyeW > 0 ? leftEyeH / leftEyeW : 0
-  const rightEAR = rightEyeW > 0 ? rightEyeH / rightEyeW : 0
-  const avgEAR = (leftEAR + rightEAR) / 2
+    const rightEyeW = Math.abs(rightInner.x - rightOuter.x)
+    const rightEyeH = Math.abs(rightBottom.y - rightTop.y)
+    const rightEyeCenterX = (rightOuter.x + rightInner.x) / 2
+    const rightEyeCenterY = (rightTop.y + rightBottom.y) / 2
+    const rightDeviationX =
+      rightEyeW > 0 ? (rightIris.x - rightEyeCenterX) / rightEyeW : 0
+    const rightDeviationY =
+      rightEyeH > 0 ? (rightIris.y - rightEyeCenterY) / rightEyeH : 0
 
-  // 目が閉じている場合は見ていない
-  if (avgEAR < 0.15) {
-    return {
-      isLookingAtCamera: false,
-      confidence: 0.1,
-      debug: {
-        irisDeviationX: 0,
-        irisDeviationY: 0,
-        headYaw,
-        headPitch,
-        hasIris: false,
-      },
-    }
+    irisDeviationX = (Math.abs(leftDeviationX) + Math.abs(rightDeviationX)) / 2
+    irisDeviationY = (Math.abs(leftDeviationY) + Math.abs(rightDeviationY)) / 2
   }
-
-  // 6点の目のランドマークから瞳位置を推定
-  // 左目の全6点の平均
-  const leftPupilX =
-    (pts[36].x + pts[37].x + pts[38].x + pts[39].x + pts[40].x + pts[41].x) / 6
-  const leftPupilY =
-    (pts[36].y + pts[37].y + pts[38].y + pts[39].y + pts[40].y + pts[41].y) / 6
-  const rightPupilX =
-    (pts[42].x + pts[43].x + pts[44].x + pts[45].x + pts[46].x + pts[47].x) / 6
-  const rightPupilY =
-    (pts[42].y + pts[43].y + pts[44].y + pts[45].y + pts[46].y + pts[47].y) / 6
-
-  // 瞳が目の中心からどれだけずれているか
-  const leftDeviationX = leftEyeW > 0 ? (leftPupilX - leftEyeCenterX) / leftEyeW : 0
-  const leftDeviationY = leftEyeH > 0 ? (leftPupilY - leftEyeCenterY) / leftEyeH : 0
-  const rightDeviationX =
-    rightEyeW > 0 ? (rightPupilX - rightEyeCenterX) / rightEyeW : 0
-  const rightDeviationY =
-    rightEyeH > 0 ? (rightPupilY - rightEyeCenterY) / rightEyeH : 0
-
-  const irisDeviationX = (Math.abs(leftDeviationX) + Math.abs(rightDeviationX)) / 2
-  const irisDeviationY = (Math.abs(leftDeviationY) + Math.abs(rightDeviationY)) / 2
 
   // --- 総合判定 ---
-  const headScore = 1 - Math.max(headYawAbs, headPitchAbs) / 0.25
-  const eyeScore = 1 - Math.max(irisDeviationX, irisDeviationY) / 0.3
+  const headScore = 1 - Math.max(headYawAbs, headPitchAbs) / 0.2
+  const irisScore = hasIris
+    ? 1 - Math.max(irisDeviationX, irisDeviationY) / 0.3
+    : headScore
 
-  const combinedScore = headScore * 0.6 + eyeScore * 0.4
+  const combinedScore = hasIris
+    ? headScore * 0.4 + irisScore * 0.6
+    : headScore
+
   const confidence = Math.max(0, Math.min(1, combinedScore))
-  const isLookingAtCamera = confidence > 0.5
+  const isLookingAtCamera = confidence > 0.6
 
   return {
     isLookingAtCamera,
@@ -135,46 +138,109 @@ function estimateGazeFromLandmarks(landmarks: faceapi.FaceLandmarks68): GazeResu
       irisDeviationY,
       headYaw,
       headPitch,
-      hasIris: false,
+      hasIris,
     },
   }
 }
 
-export interface FaceWithGaze {
-  detection: faceapi.FaceDetection
-  landmarks: faceapi.FaceLandmarks68
-  gaze: GazeResult
-}
-
 export function useGazeDetection() {
+  const landmarkerRef = useRef<FaceLandmarker | null>(null)
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    async function init() {
+      try {
+        console.log('[gaze-detection] Loading MediaPipe Face Landmarker (WASM) ...')
+        const vision = await FilesetResolver.forVisionTasks(
+          '/wasm',
+        )
+        const landmarker = await FaceLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: '/models/face_landmarker.task',
+            delegate: 'GPU',
+          },
+          runningMode: 'VIDEO',
+          numFaces: 3,
+          outputFacialTransformationMatrixes: false,
+          outputFaceBlendshapes: false,
+        })
+        landmarkerRef.current = landmarker
+        setLoading(false)
+        console.log('[gaze-detection] Face Landmarker loaded')
+      } catch (e) {
+        console.error('[gaze-detection] Load failed:', e)
+        // GPU fallback to CPU
+        try {
+          console.log('[gaze-detection] Retrying with CPU delegate ...')
+          const vision = await FilesetResolver.forVisionTasks(
+            '/wasm',
+          )
+          const landmarker = await FaceLandmarker.createFromOptions(vision, {
+            baseOptions: {
+              modelAssetPath: '/models/face_landmarker.task',
+              delegate: 'CPU',
+            },
+            runningMode: 'VIDEO',
+            numFaces: 3,
+          })
+          landmarkerRef.current = landmarker
+          setLoading(false)
+          console.log('[gaze-detection] Face Landmarker loaded (CPU)')
+        } catch (e2) {
+          console.error('[gaze-detection] CPU fallback also failed:', e2)
+        }
+      }
+    }
+    init()
+  }, [])
+
   const detectGaze = useCallback(
-    async (video: HTMLVideoElement): Promise<FaceWithGaze[]> => {
-      if (video.readyState < 2) return []
+    (video: HTMLVideoElement): FaceWithGaze[] => {
+      if (!landmarkerRef.current || video.readyState < 2) return []
 
       try {
-        const options = new faceapi.TinyFaceDetectorOptions({
-          inputSize: 320,
-          scoreThreshold: 0.3,
+        const result = landmarkerRef.current.detectForVideo(
+          video,
+          performance.now(),
+        )
+
+        if (!result.faceLandmarks || result.faceLandmarks.length === 0) return []
+
+        console.log(
+          `[gaze-detection] MediaPipe detected: ${result.faceLandmarks.length} faces, ` +
+            `keypoints: ${result.faceLandmarks[0].length}`,
+        )
+
+        return result.faceLandmarks.map((landmarks) => {
+          // ランドマークは正規化座標 (0-1) なので、ビデオ解像度に変換
+          const w = video.videoWidth
+          const h = video.videoHeight
+          const keypoints = landmarks.map((lm) => ({
+            x: lm.x * w,
+            y: lm.y * h,
+            z: lm.z * w,
+          }))
+
+          // バウンディングボックスを目・鼻・顎から推定
+          const xs = keypoints.map((p) => p.x)
+          const ys = keypoints.map((p) => p.y)
+          const minX = Math.min(...xs)
+          const maxX = Math.max(...xs)
+          const minY = Math.min(...ys)
+          const maxY = Math.max(...ys)
+
+          return {
+            box: { x: minX, y: minY, width: maxX - minX, height: maxY - minY },
+            gaze: estimateGaze(keypoints),
+          }
         })
-        const detections = await faceapi
-          .detectAllFaces(video, options)
-          .withFaceLandmarks()
-
-        console.log(`[gaze-detection] face-api detected: ${detections.length} faces`)
-
-        return detections.map((d) => ({
-          detection: d.detection,
-          landmarks: d.landmarks,
-          gaze: estimateGazeFromLandmarks(d.landmarks),
-        }))
       } catch (e) {
-        console.error('[gaze-detection] error:', e)
+        console.error('[gaze-detection] detectForVideo error:', e)
         return []
       }
     },
     [],
   )
 
-  // loading は不要（face-api のモデルは useFaceRecognition でロード済み）
-  return { detectGaze, loading: false }
+  return { detectGaze, loading }
 }

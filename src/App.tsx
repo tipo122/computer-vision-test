@@ -13,7 +13,7 @@ import {
 
 function App() {
   const { detect, loading: objectLoading } = useObjectDetection()
-  const { detectGaze } = useGazeDetection()
+  const { detectGaze, loading: gazeLoading } = useGazeDetection()
   const {
     recognize,
     registerFace,
@@ -67,8 +67,8 @@ function App() {
 
   const handleFrame = useCallback(
     async (video: HTMLVideoElement) => {
-      if (objectLoading || faceLoading) {
-        console.log(`[app] Waiting for models: obj=${objectLoading} face=${faceLoading}`)
+      if (objectLoading || gazeLoading || faceLoading) {
+        console.log(`[app] Waiting for models: obj=${objectLoading} gaze=${gazeLoading} face=${faceLoading}`)
         return
       }
       videoRef.current = video
@@ -84,7 +84,7 @@ function App() {
       wasPersonPresent.current = persons.length > 0
 
       // face-api.js で顔検出 + ランドマーク + 視線推定（一括）
-      const faces = await detectGaze(video)
+      const faces = detectGaze(video)
       setFaceResults(faces)
 
       if (faces.length > 0) {
@@ -115,10 +115,10 @@ function App() {
         lastRecognizedRef.current = new Set()
       }
     },
-    [detect, detectGaze, recognize, objectLoading, faceLoading, addLog],
+    [detect, detectGaze, recognize, objectLoading, gazeLoading, faceLoading, addLog],
   )
 
-  const loading = objectLoading || faceLoading
+  const loading = objectLoading || gazeLoading || faceLoading
 
   return (
     <main className="app">

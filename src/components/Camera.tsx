@@ -76,7 +76,7 @@ export function Camera({
 
       // face-api の顔検出結果とマッチング
       const faceMatch = faceResults.find((f) => {
-        const fb = f.detection.box
+        const fb = f.box
         return (
           fb.x >= x - 50 &&
           fb.x <= x + w + 50 &&
