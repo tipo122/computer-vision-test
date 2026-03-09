@@ -38,11 +38,7 @@ impl FaceDetector {
             .run(ort::inputs![input_tensor])
             .map_err(|e| anyhow!("{e}"))?;
 
-        // Extract all outputs into owned arrays to release borrow
         let num_outputs = outputs.len();
-        let has_kps = num_outputs >= 9;
-        let outputs_per_stride = if has_kps { 3 } else { 2 };
-
         let mut extracted = Vec::new();
         for i in 0..num_outputs {
             let arr = outputs[i]
@@ -52,36 +48,35 @@ impl FaceDetector {
         }
         drop(outputs);
 
+        // SCRFD outputs are type-grouped:
+        //   9 outputs: scores[0..3], bboxes[3..6], kps[6..9] (one per stride)
+        //   6 outputs: scores[0..3], bboxes[3..6] (no keypoints)
+        let has_kps = num_outputs >= 9;
+        let num_strides = 3.min(num_outputs / 2);
+
         let mut all_scores = Vec::new();
         let mut all_landmarks = Vec::new();
         let mut all_xyxy = Vec::new();
         let mut all_boxes = Vec::new();
 
-        for (stride_idx, &stride) in STRIDES.iter().enumerate() {
+        for (stride_idx, &stride) in STRIDES.iter().enumerate().take(num_strides) {
             let feat_h = INPUT_SIZE as usize / stride;
             let feat_w = INPUT_SIZE as usize / stride;
-            let base_idx = stride_idx * outputs_per_stride;
 
-            if base_idx + 1 >= extracted.len() {
-                break;
-            }
-
-            let scores_arr = &extracted[base_idx];
-            let bboxes_arr = &extracted[base_idx + 1];
-            let kps_arr = if has_kps && base_idx + 2 < extracted.len() {
-                Some(&extracted[base_idx + 2])
+            let scores_arr = &extracted[stride_idx];
+            let bboxes_arr = &extracted[num_strides + stride_idx];
+            let kps_arr = if has_kps {
+                Some(&extracted[num_strides * 2 + stride_idx])
             } else {
                 None
             };
 
-            let num_proposals = feat_h * feat_w * NUM_ANCHORS;
+            let num_proposals = scores_arr.shape()[0];
+            let expected = feat_h * feat_w * NUM_ANCHORS;
+            let actual_proposals = num_proposals.min(expected);
 
-            for i in 0..num_proposals {
-                if i >= scores_arr.shape().get(1).copied().unwrap_or(0) {
-                    break;
-                }
-
-                let score = scores_arr[[0, i, 0]];
+            for i in 0..actual_proposals {
+                let score = scores_arr[[i, 0]];
                 if score < CONF_THRESHOLD {
                     continue;
                 }
@@ -92,10 +87,10 @@ impl FaceDetector {
                 let anchor_x = col as f32 * stride as f32;
                 let anchor_y = row as f32 * stride as f32;
 
-                let left = bboxes_arr[[0, i, 0]] * stride as f32;
-                let top = bboxes_arr[[0, i, 1]] * stride as f32;
-                let right = bboxes_arr[[0, i, 2]] * stride as f32;
-                let bottom = bboxes_arr[[0, i, 3]] * stride as f32;
+                let left = bboxes_arr[[i, 0]] * stride as f32;
+                let top = bboxes_arr[[i, 1]] * stride as f32;
+                let right = bboxes_arr[[i, 2]] * stride as f32;
+                let bottom = bboxes_arr[[i, 3]] * stride as f32;
 
                 let x1 = (anchor_x - left - pad_x) / scale;
                 let y1 = (anchor_y - top - pad_y) / scale;
@@ -106,8 +101,8 @@ impl FaceDetector {
                 if let Some(kps) = kps_arr {
                     for k in 0..5 {
                         landmarks[k] = [
-                            (anchor_x + kps[[0, i, k * 2]] * stride as f32 - pad_x) / scale,
-                            (anchor_y + kps[[0, i, k * 2 + 1]] * stride as f32 - pad_y) / scale,
+                            (anchor_x + kps[[i, k * 2]] * stride as f32 - pad_x) / scale,
+                            (anchor_y + kps[[i, k * 2 + 1]] * stride as f32 - pad_y) / scale,
                         ];
                     }
                 }

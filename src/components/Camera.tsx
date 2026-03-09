@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   PersonDetection,
   FaceWithGaze,
@@ -24,15 +24,26 @@ export function Camera({
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const animFrameRef = useRef<number>(0)
   const lastDetectTime = useRef<number>(0)
+  const [cameraError, setCameraError] = useState<string | null>(null)
 
   useEffect(() => {
     const video = videoRef.current
     if (!video) return
 
+    if (!navigator.mediaDevices?.getUserMedia) {
+      console.error('Camera API not available (requires secure context)')
+      setCameraError('カメラAPIが利用できません。セキュアコンテキスト(HTTPS)が必要です。')
+      return
+    }
+
     navigator.mediaDevices
       .getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' } })
       .then((stream) => {
         video.srcObject = stream
+      })
+      .catch((err) => {
+        console.error('Camera access failed:', err)
+        setCameraError('カメラへのアクセスに失敗しました: ' + err.message)
       })
 
     return () => {
@@ -146,6 +157,11 @@ export function Camera({
 
   return (
     <div className="camera-container">
+      {cameraError && (
+        <div style={{ color: '#ff4444', padding: '20px', textAlign: 'center' }}>
+          <p>{cameraError}</p>
+        </div>
+      )}
       <video
         ref={videoRef}
         autoPlay
