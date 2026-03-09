@@ -1,59 +1,27 @@
-import { useState, useCallback, useRef, useEffect } from 'react'
-import { invoke } from '@tauri-apps/api/core'
+import { useState, useCallback, useRef } from 'react'
 import './App.css'
 import { Camera } from './components/Camera'
 import { DetectionLog, LogEntry } from './components/DetectionLog'
 import { FaceRegistration } from './components/FaceRegistration'
-import { useObjectDetection, Detection } from './hooks/useObjectDetection'
-import { useGazeDetection, FaceWithGaze } from './hooks/useGazeDetection'
 import {
-  useFaceRecognition,
+  useRustVision,
+  PersonDetection,
+  FaceWithGaze,
   RecognitionResult,
-} from './hooks/useFaceRecognition'
+} from './hooks/useRustVision'
 
 function App() {
-  const { detect, loading: objectLoading } = useObjectDetection()
-  const { detectGaze, loading: gazeLoading } = useGazeDetection()
-  const {
-    recognize,
-    registerFace,
-    registeredFaces,
-    loadFaces,
-    loading: faceLoading,
-  } = useFaceRecognition()
-  const [detections, setDetections] = useState<Detection[]>([])
+  const { loading, status, processFrame, registerFace } = useRustVision()
+  const [detections, setDetections] = useState<PersonDetection[]>([])
   const [faceResults, setFaceResults] = useState<FaceWithGaze[]>([])
   const [recognitions, setRecognitions] = useState<RecognitionResult[]>([])
   const [logEntries, setLogEntries] = useState<LogEntry[]>([])
+  const [registeredCount, setRegisteredCount] = useState(0)
   const logIdRef = useRef(0)
   const wasPersonPresent = useRef(false)
   const wasLookingRef = useRef(false)
   const lastRecognizedRef = useRef<Set<string>>(new Set())
   const videoRef = useRef<HTMLVideoElement | null>(null)
-
-  // アプリ起動時に登録済み顔データをロード
-  useEffect(() => {
-    invoke<string>('load_faces').then((data) => {
-      const faces = JSON.parse(data)
-      if (faces.length > 0) loadFaces(faces)
-    })
-  }, [loadFaces])
-
-  // 登録時に Rust 側にも保存
-  const handleRegister = useCallback(
-    async (name: string) => {
-      if (!videoRef.current) return false
-      const success = await registerFace(videoRef.current, name)
-      if (success) {
-        setTimeout(async () => {
-          const data = JSON.stringify(registeredFaces)
-          await invoke('save_faces', { data })
-        }, 100)
-      }
-      return success
-    },
-    [registerFace, registeredFaces],
-  )
 
   const addLog = useCallback(
     (type: LogEntry['type'], message: string) => {
@@ -65,30 +33,39 @@ function App() {
     [],
   )
 
+  const handleRegister = useCallback(
+    async (name: string) => {
+      if (!videoRef.current) return false
+      const success = await registerFace(videoRef.current, name)
+      if (success) {
+        setRegisteredCount((c) => c + 1)
+      }
+      return success
+    },
+    [registerFace],
+  )
+
   const handleFrame = useCallback(
     async (video: HTMLVideoElement) => {
-      if (objectLoading || gazeLoading || faceLoading) {
-        console.log(`[app] Waiting for models: obj=${objectLoading} gaze=${gazeLoading} face=${faceLoading}`)
-        return
-      }
+      if (loading) return
       videoRef.current = video
 
-      // COCO-SSD で人物検出
-      const persons = await detect(video)
-      setDetections(persons)
+      const result = await processFrame(video)
+      if (!result) return
+
+      setDetections(result.persons)
+      setFaceResults(result.faces)
+      setRecognitions(result.recognitions)
 
       // 人物の入室検出
-      if (persons.length > 0 && !wasPersonPresent.current) {
-        addLog('person_entered', `${persons.length}人を検出しました`)
+      if (result.persons.length > 0 && !wasPersonPresent.current) {
+        addLog('person_entered', `${result.persons.length}人を検出しました`)
       }
-      wasPersonPresent.current = persons.length > 0
+      wasPersonPresent.current = result.persons.length > 0
 
-      // face-api.js で顔検出 + ランドマーク + 視線推定（一括）
-      const faces = detectGaze(video)
-      setFaceResults(faces)
-
-      if (faces.length > 0) {
-        const anyLooking = faces.some((f) => f.gaze.isLookingAtCamera)
+      // 視線検出
+      if (result.faces.length > 0) {
+        const anyLooking = result.faces.some((f) => f.gaze.is_looking_at_camera)
         if (anyLooking && !wasLookingRef.current) {
           addLog('gaze_detected', 'こちらを見ています')
         }
@@ -97,12 +74,12 @@ function App() {
         wasLookingRef.current = false
       }
 
-      // 顔認識（登録済み顔がある場合のみ）
-      if (persons.length > 0) {
-        const results = await recognize(video)
-        setRecognitions(results)
+      // 顔認識
+      if (result.recognitions.length > 0) {
         const currentNames = new Set(
-          results.filter((r) => r.name !== '不明').map((r) => r.name),
+          result.recognitions
+            .filter((r) => r.name !== '不明')
+            .map((r) => r.name),
         )
         for (const name of currentNames) {
           if (!lastRecognizedRef.current.has(name)) {
@@ -111,19 +88,33 @@ function App() {
         }
         lastRecognizedRef.current = currentNames
       } else {
-        setRecognitions([])
         lastRecognizedRef.current = new Set()
       }
     },
-    [detect, detectGaze, recognize, objectLoading, gazeLoading, faceLoading, addLog],
+    [processFrame, loading, addLog],
   )
 
-  const loading = objectLoading || gazeLoading || faceLoading
+  const modelsLoaded = status
+    ? [
+        status.person_detection && '人物検出',
+        status.face_detection && '顔検出',
+        status.face_recognition && '顔認識',
+      ].filter(Boolean)
+    : []
 
   return (
     <main className="app">
-      <h1>カメラ監視</h1>
+      <h1>カメラ監視 (Rust)</h1>
       {loading && <p className="loading">モデルを読み込み中...</p>}
+      {status && modelsLoaded.length === 0 && !loading && (
+        <p className="loading">
+          ONNXモデルが見つかりません。
+          <br />
+          <code>scripts/download_models.sh</code> を実行してモデルをダウンロードしてください。
+          <br />
+          <small>モデルディレクトリ: {status.models_dir}</small>
+        </p>
+      )}
       <div className="app-layout">
         <Camera
           onFrame={handleFrame}
@@ -134,8 +125,8 @@ function App() {
         <div className="side-panel">
           <FaceRegistration
             onRegister={handleRegister}
-            registeredFaces={registeredFaces}
-            disabled={loading}
+            registeredCount={registeredCount}
+            disabled={loading || !status?.face_recognition}
           />
           <div className="gaze-debug-panel">
             <h3>視線デバッグ</h3>
@@ -146,8 +137,14 @@ function App() {
                 <div key={i} className="gaze-debug-entry">
                   <div className="debug-label">
                     顔 {i + 1}:{' '}
-                    <span className={f.gaze.isLookingAtCamera ? 'looking' : 'not-looking'}>
-                      {f.gaze.isLookingAtCamera ? 'こちらを見ている' : '見ていない'}
+                    <span
+                      className={
+                        f.gaze.is_looking_at_camera ? 'looking' : 'not-looking'
+                      }
+                    >
+                      {f.gaze.is_looking_at_camera
+                        ? 'こちらを見ている'
+                        : '見ていない'}
                     </span>
                   </div>
                   <div className="debug-confidence">
@@ -157,19 +154,18 @@ function App() {
                         className="confidence-fill"
                         style={{
                           width: `${f.gaze.confidence * 100}%`,
-                          background: f.gaze.isLookingAtCamera ? '#ff4444' : '#44ff44',
+                          background: f.gaze.is_looking_at_camera
+                            ? '#ff4444'
+                            : '#44ff44',
                         }}
                       />
                     </div>
                   </div>
-                  {f.gaze.debug && (
-                    <div className="debug-details">
-                      <div>頭 yaw: {f.gaze.debug.headYaw.toFixed(3)}</div>
-                      <div>頭 pitch: {f.gaze.debug.headPitch.toFixed(3)}</div>
-                      <div>目偏差 X: {f.gaze.debug.irisDeviationX.toFixed(3)}</div>
-                      <div>目偏差 Y: {f.gaze.debug.irisDeviationY.toFixed(3)}</div>
-                    </div>
-                  )}
+                  <div className="debug-details">
+                    <div>頭 yaw: {f.gaze.debug.head_yaw.toFixed(3)}</div>
+                    <div>頭 pitch: {f.gaze.debug.head_pitch.toFixed(3)}</div>
+                    <div>頭 roll: {f.gaze.debug.head_roll.toFixed(3)}</div>
+                  </div>
                 </div>
               ))
             )}
@@ -177,7 +173,7 @@ function App() {
           <div className="gaze-debug-panel">
             <h3>顔認識デバッグ</h3>
             <div className="debug-details">
-              <div>登録済み: {registeredFaces.length}人</div>
+              <div>登録済み: {registeredCount}人</div>
               <div>検出顔数: {recognitions.length}</div>
             </div>
             {recognitions.map((r, i) => (
@@ -188,6 +184,22 @@ function App() {
               </div>
             ))}
           </div>
+          {status && (
+            <div className="gaze-debug-panel">
+              <h3>モデル状態</h3>
+              <div className="debug-details">
+                <div>
+                  人物検出 (YOLOv8): {status.person_detection ? '✓' : '✗'}
+                </div>
+                <div>
+                  顔検出 (SCRFD): {status.face_detection ? '✓' : '✗'}
+                </div>
+                <div>
+                  顔認識 (ArcFace): {status.face_recognition ? '✓' : '✗'}
+                </div>
+              </div>
+            </div>
+          )}
           <DetectionLog entries={logEntries} />
         </div>
       </div>

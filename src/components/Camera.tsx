@@ -1,11 +1,13 @@
 import { useEffect, useRef } from 'react'
-import { Detection } from '../hooks/useObjectDetection'
-import { FaceWithGaze } from '../hooks/useGazeDetection'
-import { RecognitionResult } from '../hooks/useFaceRecognition'
+import {
+  PersonDetection,
+  FaceWithGaze,
+  RecognitionResult,
+} from '../hooks/useRustVision'
 
 interface CameraProps {
   onFrame: (video: HTMLVideoElement) => Promise<void>
-  detections: Detection[]
+  detections: PersonDetection[]
   faceResults: FaceWithGaze[]
   recognitions: RecognitionResult[]
   interval?: number
@@ -70,26 +72,25 @@ export function Camera({
 
     ctx.clearRect(0, 0, canvas.width, canvas.height)
 
-    // COCO-SSD の人物検出ボックス
+    // 人物検出ボックス
     detections.forEach((det) => {
       const [x, y, w, h] = det.bbox
 
-      // face-api の顔検出結果とマッチング
+      // 顔検出結果とマッチング
       const faceMatch = faceResults.find((f) => {
-        const fb = f.box
+        const [fx, fy] = f.bbox
         return (
-          fb.x >= x - 50 &&
-          fb.x <= x + w + 50 &&
-          fb.y >= y - 50 &&
-          fb.y <= y + h + 50
+          fx >= x - 50 &&
+          fx <= x + w + 50 &&
+          fy >= y - 50 &&
+          fy <= y + h + 50
         )
       })
-      const isLooking = faceMatch?.gaze.isLookingAtCamera
+      const isLooking = faceMatch?.gaze.is_looking_at_camera
 
       // 認識結果とマッチング
       const recognition = recognitions.find((r) => {
-        const rx = r.box.x
-        const ry = r.box.y
+        const [rx, ry] = r.bbox
         return (
           rx >= x - 50 && rx <= x + w + 50 && ry >= y - 50 && ry <= y + h + 50
         )
@@ -125,12 +126,12 @@ export function Camera({
       // デバッグ情報
       if (faceMatch?.gaze.debug) {
         const g = faceMatch.gaze
-        const d = g.debug!
+        const d = g.debug
         const conf = Math.round(g.confidence * 100)
         const debugLines = [
-          `gaze: ${conf}% ${g.isLookingAtCamera ? 'LOOKING' : ''}`,
-          `yaw:${d.headYaw.toFixed(2)} pitch:${d.headPitch.toFixed(2)}`,
-          `eye dx:${d.irisDeviationX.toFixed(2)} dy:${d.irisDeviationY.toFixed(2)}`,
+          `gaze: ${conf}% ${g.is_looking_at_camera ? 'LOOKING' : ''}`,
+          `yaw:${d.head_yaw.toFixed(2)} pitch:${d.head_pitch.toFixed(2)}`,
+          `roll:${d.head_roll.toFixed(2)}`,
         ]
         ctx.font = '11px monospace'
         ctx.fillStyle = 'rgba(0,0,0,0.6)'

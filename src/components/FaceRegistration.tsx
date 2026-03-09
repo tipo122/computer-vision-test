@@ -1,15 +1,14 @@
 import { useState } from 'react'
-import { RegisteredFace } from '../hooks/useFaceRecognition'
 
 interface FaceRegistrationProps {
   onRegister: (name: string) => Promise<boolean>
-  registeredFaces: RegisteredFace[]
+  registeredCount: number
   disabled: boolean
 }
 
 export function FaceRegistration({
   onRegister,
-  registeredFaces,
+  registeredCount,
   disabled,
 }: FaceRegistrationProps) {
   const [name, setName] = useState('')
@@ -46,14 +45,9 @@ export function FaceRegistration({
         </button>
       </form>
       {status && <p className="register-status">{status}</p>}
-      {registeredFaces.length > 0 && (
+      {registeredCount > 0 && (
         <div className="registered-list">
-          <h4>登録済み ({registeredFaces.length}人)</h4>
-          <ul>
-            {registeredFaces.map((f, i) => (
-              <li key={i}>{f.name}</li>
-            ))}
-          </ul>
+          <h4>登録済み ({registeredCount}人)</h4>
         </div>
       )}
     </div>
