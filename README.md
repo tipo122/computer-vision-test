@@ -188,7 +188,7 @@ npm run tauri build
 
 ## 更新履歴
 
-### `55ffe76` — SCRFD パース修正 + カメラエラーハンドリング
+### 2026-03-09 `55ffe76` — SCRFD パース修正 + カメラエラーハンドリング
 - SCRFD モデルの出力テンソルが型グループ順（scores→bboxes→kps）であることに対応
   - 旧: ストライドごとにグループ化を想定 → パニック発生
   - 新: 型ごとにグループ化（outputs[0..3]=scores, [3..6]=bboxes, [6..9]=kps）
@@ -197,14 +197,14 @@ npm run tauri build
 - カメラアクセスエラー時のユーザー向けメッセージ表示
 - macOS 用 `Info.plist`（`NSCameraUsageDescription`）追加
 
-### `d865c06` — モデルダウンロード URL 修正
+### 2026-03-09 `d865c06` — モデルダウンロード URL 修正
 - ダウンロード URL を動作確認済みのものに更新
   - YOLOv8n: HuggingFace Kalray/yolov8
   - SCRFD (det_2.5g): GitHub yakhyo/face-reidentification
   - ArcFace (w600k_mbf): GitHub yakhyo/face-reidentification
 - ファイルサイズ検証（> 1MB）を追加し、不正ダウンロード（HTML エラーページ等）を検出
 
-### `6ca3ec3` — Rust ONNX Runtime への全面移行
+### 2026-03-09 `6ca3ec3` — Rust ONNX Runtime への全面移行
 **ブラウザベースの ML 推論をすべて Rust ネイティブに移行した大規模リファクタリング。**
 
 - **人物検出**: TensorFlow.js (COCO-SSD) → **YOLOv8n** (ONNX)
@@ -228,20 +228,20 @@ npm run tauri build
 - **Rust 依存関係追加**: ort 2.0.0-rc.12, image 0.25, ndarray 0.17, base64 0.22, anyhow 1
 - **モデルダウンロードスクリプト**: `scripts/download_models.sh` を追加
 
-### `c4803a8` — MediaPipe Face Landmarker への移行
+### 2026-03-05 `c4803a8` — MediaPipe Face Landmarker への移行
 - face-api.js の視線検出を MediaPipe Face Landmarker に置換
 - WASM ベースの高精度ランドマーク検出
 
-### `6ef27b9` — face-api.js ランドマークへの切り替え
+### 2026-03-04 `6ef27b9` — face-api.js ランドマークへの切り替え
 - Face Mesh から face-api.js のランドマークに切り替え
 - ランドマーク検出の統一による処理効率化
 
-### `eb4296d` — 視線推定の改善
+### 2026-03-04 `eb4296d` — 視線推定の改善
 - 頭部姿勢推定（yaw/pitch/roll）を追加
 - デバッグ UI の追加（視線スコア、頭部角度の数値表示）
 - 視線判定の精度向上
 
-### `f20a1f0` — 初期リリース
+### 2026-03-04 `f20a1f0` — 初期リリース
 - カメラ監視アプリの初期実装
 - **TensorFlow.js** (COCO-SSD lite_mobilenet_v2) による人物検出
 - **face-api.js** (TinyFaceDetector) による顔検出・顔認識（128次元埋め込み）
