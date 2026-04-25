@@ -1,5 +1,6 @@
 pub mod face;
 pub mod gaze;
+pub mod iris;
 pub mod preprocess;
 pub mod recognize;
 pub mod types;
@@ -10,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use self::face::FaceDetector;
 use self::gaze::estimate_gaze;
+use self::iris::IrisDetector;
 use self::recognize::FaceRecognizer;
 use self::types::*;
 use self::yolo::YoloDetector;
@@ -17,6 +19,7 @@ use self::yolo::YoloDetector;
 pub struct VisionPipeline {
     person_detector: Option<YoloDetector>,
     face_detector: Option<FaceDetector>,
+    iris_detector: Option<IrisDetector>,
     face_recognizer: Option<FaceRecognizer>,
     models_dir: PathBuf,
 }
@@ -27,6 +30,7 @@ impl VisionPipeline {
     pub fn new(models_dir: &Path) -> Result<Self> {
         let yolo_path = models_dir.join("yolov8n.onnx");
         let scrfd_path = models_dir.join("scrfd_2.5g_bnkps.onnx");
+        let iris_path = models_dir.join("iris_landmark.onnx");
         let arcface_path = models_dir.join("w600k_mbf.onnx");
 
         let person_detector = if yolo_path.exists() {
@@ -61,6 +65,22 @@ impl VisionPipeline {
             None
         };
 
+        let iris_detector = if iris_path.exists() {
+            match IrisDetector::new(&iris_path) {
+                Ok(d) => {
+                    println!("[vision] Iris model loaded from {:?}", iris_path);
+                    Some(d)
+                }
+                Err(e) => {
+                    eprintln!("[vision] Failed to load iris model: {}", e);
+                    None
+                }
+            }
+        } else {
+            eprintln!("[vision] Iris model not found at {:?}", iris_path);
+            None
+        };
+
         let face_recognizer = if arcface_path.exists() {
             match FaceRecognizer::new(&arcface_path) {
                 Ok(r) => {
@@ -80,6 +100,7 @@ impl VisionPipeline {
         Ok(Self {
             person_detector,
             face_detector,
+            iris_detector,
             face_recognizer,
             models_dir: models_dir.to_path_buf(),
         })
@@ -90,6 +111,7 @@ impl VisionPipeline {
         VisionStatus {
             person_detection: self.person_detector.is_some(),
             face_detection: self.face_detector.is_some(),
+            iris_detection: self.iris_detector.is_some(),
             face_recognition: self.face_recognizer.is_some(),
             models_dir: self.models_dir.to_string_lossy().to_string(),
         }
@@ -114,10 +136,21 @@ impl VisionPipeline {
             Vec::new()
         };
 
+        let iris_results: Vec<Option<self::iris::IrisGaze>> =
+            if let Some(ref mut iris_det) = self.iris_detector {
+                face_dets
+                    .iter()
+                    .map(|f| iris_det.estimate(&img, &f.landmarks).ok())
+                    .collect()
+            } else {
+                face_dets.iter().map(|_| None).collect()
+            };
+
         let faces: Vec<FaceWithGaze> = face_dets
             .iter()
-            .map(|f| {
-                let gaze = estimate_gaze(&f.landmarks, &f.bbox);
+            .zip(iris_results.iter())
+            .map(|(f, iris)| {
+                let gaze = estimate_gaze(&f.landmarks, &f.bbox, iris.as_ref());
                 FaceWithGaze {
                     bbox: f.bbox,
                     gaze,
@@ -186,6 +219,7 @@ impl VisionPipeline {
 pub struct VisionStatus {
     pub person_detection: bool,
     pub face_detection: bool,
+    pub iris_detection: bool,
     pub face_recognition: bool,
     pub models_dir: String,
 }

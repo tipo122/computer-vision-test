@@ -5,6 +5,61 @@ import {
   RecognitionResult,
 } from '../hooks/useRustVision'
 
+// 虹彩位置を小さな目のアイコンで視覚化する
+function drawIrisIndicator(
+  ctx: CanvasRenderingContext2D,
+  ox: number,
+  oy: number,
+  offsetX: number,
+  offsetY: number,
+  available: boolean,
+) {
+  const W = 48
+  const H = 32
+
+  // 背景
+  ctx.fillStyle = 'rgba(0,0,0,0.7)'
+  ctx.fillRect(ox, oy, W, H)
+
+  // 外枠（eye shape）
+  ctx.strokeStyle = '#888'
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  ctx.ellipse(ox + W / 2, oy + H / 2, W / 2 - 2, H / 2 - 3, 0, 0, Math.PI * 2)
+  ctx.stroke()
+
+  if (available) {
+    // 虹彩ドット（オフセットをクランプしてアイコン内に収める）
+    const clamp = (v: number) => Math.max(-1, Math.min(1, v))
+    const dotX = ox + W / 2 + clamp(offsetX) * (W / 2 - 8)
+    const dotY = oy + H / 2 + clamp(offsetY) * (H / 2 - 5)
+
+    // 白目
+    ctx.fillStyle = 'rgba(255,255,255,0.6)'
+    ctx.beginPath()
+    ctx.ellipse(ox + W / 2, oy + H / 2, W / 2 - 3, H / 2 - 4, 0, 0, Math.PI * 2)
+    ctx.fill()
+
+    // 虹彩
+    ctx.fillStyle = '#4466ff'
+    ctx.beginPath()
+    ctx.arc(dotX, dotY, 5, 0, Math.PI * 2)
+    ctx.fill()
+
+    // 瞳孔
+    ctx.fillStyle = '#000'
+    ctx.beginPath()
+    ctx.arc(dotX, dotY, 2.5, 0, Math.PI * 2)
+    ctx.fill()
+  } else {
+    // irisモデル未使用の場合はグレー表示
+    ctx.fillStyle = '#555'
+    ctx.beginPath()
+    ctx.arc(ox + W / 2, oy + H / 2, 5, 0, Math.PI * 2)
+    ctx.fill()
+  }
+}
+
 interface CameraProps {
   onFrame: (video: HTMLVideoElement) => Promise<void>
   detections: PersonDetection[]
@@ -143,6 +198,9 @@ export function Camera({
           `gaze: ${conf}% ${g.is_looking_at_camera ? 'LOOKING' : ''}`,
           `yaw:${d.head_yaw.toFixed(2)} pitch:${d.head_pitch.toFixed(2)}`,
           `roll:${d.head_roll.toFixed(2)}`,
+          d.iris_available
+            ? `iris: x=${d.iris_offset_x.toFixed(2)} y=${d.iris_offset_y.toFixed(2)}`
+            : `iris: --`,
         ]
         ctx.font = '11px monospace'
         ctx.fillStyle = 'rgba(0,0,0,0.6)'
@@ -151,6 +209,9 @@ export function Camera({
         debugLines.forEach((line, li) => {
           ctx.fillText(line, x + 4, y + h + 14 + li * 14)
         })
+
+        // 虹彩位置インジケーター（目のアイコン）
+        drawIrisIndicator(ctx, x + 244, y + h + 2, d.iris_offset_x, d.iris_offset_y, d.iris_available)
       }
     })
   }, [detections, faceResults, recognitions])

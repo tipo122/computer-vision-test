@@ -10,6 +10,7 @@
 #   1. YOLOv8n (person/object detection) - 12MB
 #   2. SCRFD 2.5G (face detection) - 3MB
 #   3. W600K MobileFaceNet (face recognition/ArcFace) - 13MB
+#   4. MediaPipe Iris Landmark (iris-based gaze) - 2.6MB
 
 set -euo pipefail
 
@@ -51,16 +52,28 @@ ARCFACE_FILE="$TARGET_DIR/w600k_mbf.onnx"
 if [ -f "$ARCFACE_FILE" ] && [ "$(wc -c < "$ARCFACE_FILE")" -gt 1000000 ]; then
     echo "[OK] ArcFace already exists: $ARCFACE_FILE"
 else
-    echo "[3/3] Downloading ArcFace MobileFaceNet (w600k)..."
+    echo "[3/4] Downloading ArcFace MobileFaceNet (w600k)..."
     curl -L --fail -o "$ARCFACE_FILE" \
         "https://github.com/yakhyo/face-reidentification/releases/download/v0.0.1/w600k_mbf.onnx" \
         && echo "  [OK] Downloaded ArcFace" \
         || echo "  [FAIL] Download failed."
 fi
 
+# ---- MediaPipe Iris Landmark ----
+IRIS_FILE="$TARGET_DIR/iris_landmark.onnx"
+if [ -f "$IRIS_FILE" ] && [ "$(wc -c < "$IRIS_FILE")" -gt 1000000 ]; then
+    echo "[OK] Iris landmark already exists: $IRIS_FILE"
+else
+    echo "[4/4] Downloading MediaPipe Iris Landmark..."
+    curl -L --fail -o "$IRIS_FILE" \
+        "https://raw.githubusercontent.com/keijiro/IrisBarracuda/main/Packages/jp.keijiro.mediapipe.iris/ONNX/iris_landmark_barracuda.onnx" \
+        && echo "  [OK] Downloaded Iris Landmark" \
+        || echo "  [FAIL] Download failed."
+fi
+
 echo ""
 echo "=== Model check ==="
-for f in "$YOLO_FILE" "$SCRFD_FILE" "$ARCFACE_FILE"; do
+for f in "$YOLO_FILE" "$SCRFD_FILE" "$ARCFACE_FILE" "$IRIS_FILE"; do
     if [ -f "$f" ]; then
         SIZE=$(du -h "$f" | cut -f1)
         echo "  [OK] $(basename "$f") ($SIZE)"

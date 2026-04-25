@@ -10,6 +10,9 @@ export interface GazeDebug {
   head_yaw: number
   head_pitch: number
   head_roll: number
+  iris_offset_x: number
+  iris_offset_y: number
+  iris_available: boolean
 }
 
 export interface GazeResult {
@@ -38,6 +41,7 @@ export interface FrameResult {
 export interface VisionStatus {
   person_detection: boolean
   face_detection: boolean
+  iris_detection: boolean
   face_recognition: boolean
   models_dir: string
 }

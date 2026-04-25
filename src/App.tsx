@@ -165,6 +165,14 @@ function App() {
                     <div>頭 yaw: {f.gaze.debug.head_yaw.toFixed(3)}</div>
                     <div>頭 pitch: {f.gaze.debug.head_pitch.toFixed(3)}</div>
                     <div>頭 roll: {f.gaze.debug.head_roll.toFixed(3)}</div>
+                    {f.gaze.debug.iris_available ? (
+                      <>
+                        <div>虹彩 X: {f.gaze.debug.iris_offset_x.toFixed(3)}</div>
+                        <div>虹彩 Y: {f.gaze.debug.iris_offset_y.toFixed(3)}</div>
+                      </>
+                    ) : (
+                      <div style={{ color: '#888' }}>虹彩: --</div>
+                    )}
                   </div>
                 </div>
               ))
@@ -193,6 +201,9 @@ function App() {
                 </div>
                 <div>
                   顔検出 (SCRFD): {status.face_detection ? '✓' : '✗'}
+                </div>
+                <div>
+                  虹彩 (MediaPipe): {status.iris_detection ? '✓' : '✗'}
                 </div>
                 <div>
                   顔認識 (ArcFace): {status.face_recognition ? '✓' : '✗'}

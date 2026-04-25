@@ -28,6 +28,9 @@ pub struct GazeDebug {
     pub head_yaw: f32,
     pub head_pitch: f32,
     pub head_roll: f32,
+    pub iris_offset_x: f32,
+    pub iris_offset_y: f32,
+    pub iris_available: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
